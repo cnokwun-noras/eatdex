@@ -41,7 +41,7 @@ export class EatMapController {
     const L = window.L;
     // Slight southward offset so Kai Tak center sits cleanly above the peeking bottom sheet
     this.map = L.map(this.containerEl, {
-      center: [this.anchor.lat - 0.0028, this.anchor.lng - 0.002],
+      center: [this.anchor.lat - 0.0008, this.anchor.lng - 0.001],
       zoom: 15,
       zoomControl: false,
       attributionControl: true,
@@ -71,7 +71,7 @@ export class EatMapController {
     }
     this._renderBeacon();
     if (fly && this.map) {
-      this.map.flyTo([this.anchor.lat - 0.0028, this.anchor.lng - 0.002], 15, { duration: 0.55 });
+      this.map.flyTo([this.anchor.lat - 0.0008, this.anchor.lng - 0.001], 15, { duration: 0.55 });
     }
   }
 
@@ -196,7 +196,8 @@ export class EatMapController {
     if (key && this.map) {
       const target = this.pins.find((p) => this._pinKey(p) === key);
       if (target && typeof target.lat === 'number' && typeof target.lng === 'number') {
-        this.map.flyTo([target.lat - 0.0024, target.lng], Math.max(this.map.getZoom(), 15), { duration: 0.45 });
+        // Offset pin upward into the top ~42% of the map so it sits cleanly above the half-height Info Sheet!
+        this.map.flyTo([target.lat - 0.0042, target.lng], Math.max(this.map.getZoom(), 15), { duration: 0.42 });
       }
     }
   }

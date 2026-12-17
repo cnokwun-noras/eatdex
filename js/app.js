@@ -328,6 +328,12 @@ function setStageMode(mode) {
   els.paneDecide.hidden = state.stageMode !== 'decide';
   els.paneDex.hidden = state.stageMode !== 'dex';
 
+  // Lower bottom sheet on Map & Swipe Deck for maximum map/poster viewing room; taller peek on 圖鑒
+  if (sheetCtrl) {
+    const peekPx = state.stageMode === 'map' ? 88 : state.stageMode === 'decide' ? 92 : 206;
+    sheetCtrl.setPeekHeight(peekPx, true);
+  }
+
   if (state.stageMode === 'map') {
     mapCtrl.init();
     mapCtrl.updatePins(getMapPins());
@@ -389,12 +395,6 @@ function renderStage() {
   if (mapCtrl) {
     const pins = getMapPins();
     mapCtrl.updatePins(pins);
-    if (state.selectedPin) {
-      const selKey = state.selectedPin.id || state.selectedPin.dirId;
-      const fresh = pins.find((p) => (p.id || p.dirId) === selKey) || null;
-      state.selectedPin = fresh;
-      renderMapPinPreview(els.mapPinPreview, fresh, state.anchorLocation);
-    }
   }
 }
 
@@ -492,8 +492,27 @@ function toggleEatenFields() {
   els.eatenFields.hidden = status === 'wishlist';
 }
 
-function openModal(el) { el.hidden = false; }
-function closeModal(el) { el.hidden = true; }
+function openModal(el) {
+  el.hidden = false;
+  if (el === els.modalDetail) {
+    els.viewport.classList.add('is-info-open');
+    if (sheetCtrl) sheetCtrl.dismiss();
+  }
+}
+
+function closeModal(el) {
+  el.hidden = true;
+  if (el === els.modalDetail) {
+    els.modalDetail.classList.remove('is-map-info');
+    els.viewport.classList.remove('is-info-open');
+    if (state.selectedPin) {
+      state.selectedPin = null;
+      if (mapCtrl) mapCtrl.selectPin(null);
+    }
+    // Restore exact previous bottom sheet view & state!
+    if (sheetCtrl) sheetCtrl.restore();
+  }
+}
 
 /* ---------------- 1-Screen Quick Check-In ---------------- */
 
@@ -557,14 +576,14 @@ function handleCheckinSubmit(e) {
     r.visits.unshift(newVisit);
     saveRestaurants(state.restaurants);
     closeModal(els.modalCheckin);
-    if (!els.modalDetail.hidden) renderDetailModal(els.detailContent, r);
+    if (!els.modalDetail.hidden) renderDetailModal(els.detailContent, r, state.anchorLocation);
     renderAll();
     showToast(wasWish ? `已解鎖「${r.name}」圖鑒！` : `「${r.name}」食咗 +1（累計 ${r.visits.length} 次）`, '💮');
   } else if (dirId) {
     const dir = HK_DIRECTORY.find((d) => d.dirId === dirId);
     if (!dir) return;
     const nextNum = state.restaurants.reduce((m, r) => Math.max(m, r.dexNumber || 0), 0) + 1;
-    state.restaurants.push({
+    const created = {
       id: `r-${Date.now()}`,
       dexNumber: nextNum,
       name: dir.name,
@@ -582,9 +601,11 @@ function handleCheckinSubmit(e) {
       notes: note || dir.vibe || '',
       photo: dir.photo || '',
       visits: [newVisit],
-    });
+    };
+    state.restaurants.push(created);
     saveRestaurants(state.restaurants);
     closeModal(els.modalCheckin);
+    if (!els.modalDetail.hidden) renderDetailModal(els.detailContent, created, state.anchorLocation);
     clearSearch(false);
     renderAll();
     showToast(`蓋印成功！已解鎖 NO.${String(nextNum).padStart(3, '0')} ${dir.name}`, '🎉');
@@ -785,7 +806,7 @@ function deleteVisit(restaurantId, visitId) {
   if (!r) return;
   r.visits = (r.visits || []).filter((v) => v.id !== visitId);
   saveRestaurants(state.restaurants);
-  renderDetailModal(els.detailContent, r);
+  renderDetailModal(els.detailContent, r, state.anchorLocation);
   renderAll();
   showToast('已刪除該次打卡', '🗑️');
 }
@@ -812,10 +833,15 @@ function clearSearch(collapse = false) {
   renderSheet();
 }
 
-function openDetailModal(id) {
-  const r = state.restaurants.find((item) => item.id === id);
-  if (!r) return;
-  renderDetailModal(els.detailContent, r);
+function openDetailModal(idOrItem, { fromMap = false } = {}) {
+  const item =
+    typeof idOrItem === 'string'
+      ? state.restaurants.find((r) => r.id === idOrItem) || HK_DIRECTORY.find((d) => d.dirId === idOrItem)
+      : idOrItem;
+  if (!item) return;
+
+  els.modalDetail.classList.toggle('is-map-info', fromMap);
+  renderDetailModal(els.detailContent, item, state.anchorLocation);
   openModal(els.modalDetail);
 }
 
@@ -1028,7 +1054,7 @@ function bindEvents() {
           setStageMode('map');
           renderStage();
           mapCtrl.selectPin(id);
-          renderMapPinPreview(els.mapPinPreview, state.selectedPin, state.anchorLocation);
+          openDetailModal(state.selectedPin, { fromMap: true });
         }
       } else if (action === 'quick-add-query') {
         openAddEntryModal({ prefillName: state.sheetFilters.search.trim() });
@@ -1218,12 +1244,16 @@ initStaticPickers();
 mapCtrl = new EatMapController({
   containerEl: els.mapCanvas,
   onSelectPin: (item) => {
+    // Google Maps-style: dismiss bottom search bar and open half-height Restaurant Info Sheet!
     state.selectedPin = item;
-    renderMapPinPreview(els.mapPinPreview, item, state.anchorLocation);
+    els.mapPinPreview.hidden = true;
+    openDetailModal(item, { fromMap: true });
   },
   onClearSelection: () => {
     state.selectedPin = null;
-    renderMapPinPreview(els.mapPinPreview, null, state.anchorLocation);
+    if (!els.modalDetail.hidden && els.modalDetail.classList.contains('is-map-info')) {
+      closeModal(els.modalDetail);
+    }
   },
 });
 
@@ -1274,7 +1304,6 @@ swipeCtrl = new SwipeDeckController({
 
 bindEvents();
 renderAll();
-setStageMode('map');
 
 sheetCtrl = new BottomSheetController({
   viewportEl: els.viewport,
@@ -1284,3 +1313,5 @@ sheetCtrl = new BottomSheetController({
   scrollEl: els.sheetScroll,
   dimmerEl: els.sheetDimmer,
 });
+
+setStageMode('map');

@@ -496,7 +496,7 @@ img { display: block; max-width: 100%; }
 }
 
 .leaflet-bottom.leaflet-right {
-  bottom: 244px;
+  bottom: 136px;
   right: 8px;
 }
 
@@ -762,7 +762,7 @@ img { display: block; max-width: 100%; }
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: 244px; /* clear peeking bottom sheet */
+  padding-bottom: 104px; /* low compact bottom sheet gives huge poster space */
   overflow: hidden;
 }
 
@@ -937,7 +937,7 @@ img { display: block; max-width: 100%; }
   width: 100%;
   max-width: 370px;
   height: 100%;
-  max-height: 410px;
+  max-height: 490px;
 }
 
 .swipe-poster-card {
@@ -1197,7 +1197,7 @@ img { display: block; max-width: 100%; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 16px 248px;
+  padding: 16px 16px 110px;
   overflow-y: auto;
   animation: fadeIn 0.2s ease;
 }
@@ -1278,18 +1278,25 @@ img { display: block; max-width: 100%; }
 
 .match-gmaps-btn:hover { background: #2563eb; }
 
-/* Floating Category Pills above Bottom Sheet on Map View */
+/* Floating Category Pills sitting cleanly just above the LOW map bottom sheet */
 .map-floating-pills {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 242px;
+  bottom: 98px;
   z-index: 10;
   display: flex;
   gap: 7px;
   padding: 0 14px;
   overflow-x: auto;
   scrollbar-width: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.app-viewport.is-info-open .map-floating-pills {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px);
 }
 
 .map-floating-pills::-webkit-scrollbar { display: none; }
@@ -1431,6 +1438,73 @@ img { display: block; max-width: 100%; }
 
 .bottom-sheet.is-dragging {
   transition: none !important;
+}
+
+.bottom-sheet.is-dismissed {
+  transform: translateY(108%) !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Google Maps-style half-height Restaurant Info Sheet when opened from Map pin */
+.ios-modal-backdrop.is-map-info {
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.ios-modal-backdrop.is-map-info .ios-sheet {
+  pointer-events: auto;
+  height: 58dvh;
+  height: 58vh;
+  max-height: 58vh;
+  border-top: 1px solid rgba(255, 240, 224, 0.22);
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.72);
+}
+
+.info-action-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 14px;
+  padding-bottom: 2px;
+}
+
+.info-action-rail::-webkit-scrollbar { display: none; }
+
+.info-pill-btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.info-pill-btn.is-primary {
+  background: var(--terra);
+  border-color: var(--terra);
+  color: #fff;
+}
+
+.info-pill-btn.is-gmaps {
+  background: #2f6ce0;
+  border-color: #2f6ce0;
+  color: #fff;
+}
+
+.info-pill-btn.is-saved {
+  background: rgba(111, 163, 255, 0.2);
+  border-color: rgba(111, 163, 255, 0.65);
+  color: #9ec4ff;
 }
 
 .sheet-grab-zone {

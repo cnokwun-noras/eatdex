@@ -596,7 +596,7 @@ export function renderSearchResults(container, query, restaurants, searchSort) {
         `;
       } else {
         return `
-          <div class="list-row" data-action="open-checkin-dir" data-dir-id="${escapeHTML(item.dirId)}">
+          <div class="list-row" data-open-detail="${escapeHTML(item.dirId)}">
             <div class="row-thumb" style="background:${c.bg};"><span>${c.emoji}</span></div>
             <div class="row-info">
               <div class="row-title">${escapeHTML(item.name)}</div>
@@ -642,15 +642,32 @@ export function renderSettingsSummary(container, profile, restaurants) {
   `;
 }
 
-export function renderDetailModal(container, r) {
-  const cuisine = getCuisineMeta(r.cuisine);
-  const verdict = getVerdictMeta(r.verdict);
-  const isWish = r.status === 'wishlist';
-  const visits = [...(r.visits || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+export function renderDetailModal(container, item, anchorLocation = null) {
+  const isNearby = item._source === 'nearby' || (!item.id && Boolean(item.dirId));
+  const cuisine = getCuisineMeta(item.cuisine);
+  const verdict = getVerdictMeta(item.verdict);
+  const isWish = !isNearby && item.status === 'wishlist';
+  const visits = [...(item.visits || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const km = anchorLocation ? distanceKm(anchorLocation.lat, anchorLocation.lng, item.lat, item.lng) : 999;
+  const distStr = formatDistanceLabel(km);
+  const score = Number(isNearby ? item.avgScore || 4.5 : item.rating || 0).toFixed(1);
+  const gmapsUrl = buildGoogleMapsUrl(item);
 
-  const heroMedia = r.photo
-    ? `<img src="${escapeHTML(r.photo)}" alt="${escapeHTML(r.name)}" />`
-    : `<div class="dex-card-fallback" style="background:linear-gradient(155deg,${cuisine.bg},#171310);"><span style="font-size:56px;">${cuisine.emoji}</span></div>`;
+  const heroMedia = item.photo
+    ? `<img src="${escapeHTML(item.photo)}" alt="${escapeHTML(item.name)}" />`
+    : `<div class="dex-card-fallback" style="background:linear-gradient(155deg,${cuisine.bg},#171310);"><span style="font-size:52px;">${cuisine.emoji}</span></div>`;
+
+  const kickerText = isNearby
+    ? `✨ 附近好店${distStr ? ` · 📍 ${distStr}` : ''}`
+    : `${formatDexNumber(item.dexNumber)} · ${isWish ? '想去清單' : `${verdict.emoji} ${verdict.label}`}${distStr ? ` · 📍 ${distStr}` : ''}`;
+
+  const checkinAttr = isNearby
+    ? `data-action="open-checkin-dir" data-dir-id="${escapeHTML(item.dirId)}"`
+    : `data-action="open-checkin" data-id="${escapeHTML(item.id)}"`;
+
+  const bookmarkAttr = isNearby
+    ? `data-action="bookmark-dir" data-dir-id="${escapeHTML(item.dirId)}"`
+    : `data-action="toggle-wishlist" data-id="${escapeHTML(item.id)}"`;
 
   const visitsHTML = visits.length
     ? visits
@@ -663,66 +680,76 @@ export function renderDetailModal(container, r) {
               ${v.companions ? `<span style="color:var(--text-muted);margin-left:8px;">👥 ${escapeHTML(v.companions)}</span>` : ''}
               ${v.note ? `<div style="color:var(--text-soft);margin-top:3px;">${escapeHTML(v.note)}</div>` : ''}
             </div>
-            <button type="button" class="visit-del-btn" data-action="delete-visit" data-id="${escapeHTML(r.id)}" data-visit-id="${escapeHTML(v.id)}" title="刪除此打卡">✕</button>
+            <button type="button" class="visit-del-btn" data-action="delete-visit" data-id="${escapeHTML(item.id)}" data-visit-id="${escapeHTML(v.id)}" title="刪除此打卡">✕</button>
           </div>
         `
         )
         .join('')
     : `<div style="color:var(--text-muted);font-size:13px;">尚未有打卡紀錄</div>`;
 
+  const notesText = item.notes || item.vibe || '';
+
   container.innerHTML = `
-    <div class="detail-hero">
-      ${heroMedia}
-      <div class="detail-hero-scrim"></div>
-      <button type="button" class="ios-close-btn" data-close-modal="modal-detail" aria-label="關閉">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-      <div class="detail-hero-info">
-        <span class="sheet-kicker">${formatDexNumber(r.dexNumber)} · ${isWish ? '想去清單' : `${verdict.emoji} ${verdict.label}`}</span>
-        <h2 class="ios-large-title" id="detail-title" style="margin:2px 0 4px;font-size:25px;">${escapeHTML(r.name)}</h2>
-        <div style="display:flex;flex-wrap:wrap;gap:7px;font-size:12.5px;color:var(--text-soft);">
-          <span>${cuisine.emoji} ${cuisine.label}</span>
-          <span>•</span>
-          <span>📍 ${escapeHTML(r.district || '香港')}</span>
-          <span>•</span>
-          <span>${escapeHTML(r.price || '$$')}</span>
-          ${!isWish ? `<span>•</span><span style="color:var(--amber);font-weight:700;">★ ${Number(r.rating || 0).toFixed(1)}</span>` : ''}
-        </div>
-      </div>
-    </div>
+    <div class="ios-sheet-grabber"></div>
+    <button type="button" class="ios-close-btn" data-close-modal="modal-detail" aria-label="關閉">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
 
-    <div class="ios-sheet-scroll">
-      <div style="display:flex;gap:8px;margin-bottom:14px;">
-        <button type="button" class="ios-btn-primary" style="flex:1;padding:12px;" data-action="open-checkin" data-id="${escapeHTML(r.id)}">
-          ${isWish ? '✓ 食咗！立即打卡解鎖' : '＋ 記錄再食一次'}
-        </button>
-        <a class="ios-btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;" href="${escapeHTML(buildGoogleMapsUrl(r))}" target="_blank" rel="noopener noreferrer">Google Map ↗</a>
-        <button type="button" class="ios-btn-secondary" data-action="locate-on-map" data-id="${escapeHTML(r.id)}" title="喺地圖上查看">📍</button>
+    <div class="ios-sheet-scroll" style="padding-top:6px;">
+      <span class="sheet-kicker">${escapeHTML(kickerText)}</span>
+      <h2 class="ios-large-title" id="detail-title" style="margin:2px 0 3px;font-size:24px;padding-right:42px;">${escapeHTML(item.name)}</h2>
+      ${item.enName ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">${escapeHTML(item.enName)}</div>` : ''}
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px;color:var(--text-soft);margin-bottom:14px;">
+        ${!isWish ? `<span style="color:var(--amber);font-weight:800;">★ ${score}</span><span>•</span>` : ''}
+        <span>${cuisine.emoji} ${cuisine.label}</span>
+        <span>•</span>
+        <span>${escapeHTML(item.price || '$$')}</span>
+        <span>•</span>
+        <span>📍 ${escapeHTML(item.district || '香港')}</span>
       </div>
 
-      ${r.address ? `<div class="detail-card-box"><div class="detail-box-label">地址 ADDRESS</div><div style="font-size:13.5px;">🗺️ ${escapeHTML(r.address)}</div></div>` : ''}
+      <!-- Google Maps-style Horizontal Action Pills -->
+      <div class="info-action-rail">
+        <a class="info-pill-btn is-gmaps" href="${escapeHTML(gmapsUrl)}" target="_blank" rel="noopener noreferrer">🗺️ 路線導航</a>
+        <button type="button" class="info-pill-btn is-primary" ${checkinAttr}>${isNearby || isWish ? '✓ 食咗打卡' : '＋ 再食打卡'}</button>
+        <button type="button" class="info-pill-btn ${isWish ? 'is-saved' : ''}" ${bookmarkAttr}>🔖 ${isWish ? '已收藏' : '想去清單'}</button>
+        ${!isNearby ? `<button type="button" class="info-pill-btn" data-action="locate-on-map" data-id="${escapeHTML(item.id)}">📍 地圖</button>` : ''}
+      </div>
+
+      <!-- Photo Preview Banner -->
+      <div style="border-radius:16px;overflow:hidden;height:175px;margin-bottom:14px;border:1px solid var(--border);background:#221a16;">
+        ${heroMedia}
+      </div>
+
+      ${item.address ? `<div class="detail-card-box"><div class="detail-box-label">地址 ADDRESS</div><div style="font-size:13.5px;">🗺️ ${escapeHTML(item.address)}</div></div>` : ''}
 
       ${
-        r.dishes && r.dishes.length
-          ? `<div class="detail-card-box"><div class="detail-box-label">${isWish ? '想試菜式' : '必點菜式 MUST-ORDER'}</div><div class="dark-chips">${r.dishes.map((d) => `<span class="dark-chip">${escapeHTML(d)}</span>`).join('')}</div></div>`
+        item.dishes && item.dishes.length
+          ? `<div class="detail-card-box"><div class="detail-box-label">${isWish || isNearby ? '招牌必試菜式' : '必點菜式 MUST-ORDER'}</div><div class="dark-chips">${item.dishes.map((d) => `<span class="dark-chip">${escapeHTML(d)}</span>`).join('')}</div></div>`
           : ''
       }
 
       ${
-        r.notes
-          ? `<div class="detail-card-box"><div class="detail-box-label">食評筆記 NOTES</div><div style="font-size:13.5px;color:var(--text-soft);white-space:pre-wrap;">${escapeHTML(r.notes)}</div></div>`
+        notesText
+          ? `<div class="detail-card-box"><div class="detail-box-label">${isNearby ? '餐廳亮點' : '食評筆記 NOTES'}</div><div style="font-size:13.5px;color:var(--text-soft);white-space:pre-wrap;">${escapeHTML(notesText)}</div></div>`
           : ''
       }
 
-      <div class="detail-card-box">
-        <div class="detail-box-label">打卡足跡 VISIT LOG (${visits.length})</div>
-        <div>${visitsHTML}</div>
-      </div>
-
-      <div class="detail-footer-actions">
-        <button type="button" class="ios-btn-danger" data-action="delete-entry" data-id="${escapeHTML(r.id)}">刪除圖鑒</button>
-        <button type="button" class="ios-btn-secondary" data-action="edit-entry" data-id="${escapeHTML(r.id)}">✎ 完整編輯</button>
-      </div>
+      ${
+        !isNearby
+          ? `
+            <div class="detail-card-box">
+              <div class="detail-box-label">打卡足跡 VISIT LOG (${visits.length})</div>
+              <div>${visitsHTML}</div>
+            </div>
+            <div class="detail-footer-actions">
+              <button type="button" class="ios-btn-danger" data-action="delete-entry" data-id="${escapeHTML(item.id)}">刪除圖鑒</button>
+              <button type="button" class="ios-btn-secondary" data-action="edit-entry" data-id="${escapeHTML(item.id)}">✎ 完整編輯</button>
+            </div>
+          `
+          : ''
+      }
     </div>
   `;
 }
