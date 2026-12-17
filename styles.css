@@ -2230,6 +2230,13 @@ img { display: block; max-width: 100%; }
   animation: fadeIn 0.16s ease;
 }
 
+#modal-checkin,
+#modal-entry,
+#modal-profile,
+#modal-share {
+  z-index: 95;
+}
+
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .ios-sheet {
