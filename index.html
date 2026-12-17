@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>食咗未？ EatDex · 個人美食圖鑒</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" />
+  <!-- Leaflet Map CSS (gracefully falls back to built-in SVG HK map if offline) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bistro-backdrop" aria-hidden="true"></div>
+
+  <!-- Mobile-First App Viewport (Default Stage: Map View centered on Kai Tak) -->
+  <div class="app-viewport" id="app-viewport" data-stage="map">
+    <!-- TOP FLOATING BAR: Brand + 地圖 / 食咩好 / 圖鑒 Switcher -->
+    <header class="stage-topbar">
+      <div class="bistro-brand">
+        <span class="brand-chop" aria-hidden="true">食</span>
+        <div class="brand-copy">
+          <span class="brand-name">EatDex</span>
+          <span class="brand-sub">美食地圖圖鑒</span>
+        </div>
+      </div>
+
+      <div class="stage-switcher" role="tablist" aria-label="切換顯示模式">
+        <button type="button" class="stage-tab is-active" data-stage-tab="map" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span>地圖</span>
+        </button>
+        <button type="button" class="stage-tab" data-stage-tab="decide" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+          <span>食咩好</span>
+        </button>
+        <button type="button" class="stage-tab" data-stage-tab="dex" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>圖鑒</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- STAGE WRAPPER (scales slightly when bottom sheet expands) -->
+    <main class="stage-container" id="stage-container">
+      <!-- VIEW 1 (DEFAULT): INTERACTIVE DARK BISTRO MAP VIEW (Kai Tak + Nearby + My Pins) -->
+      <section class="stage-pane is-active" id="pane-map" data-pane="map">
+        <div class="map-canvas" id="map-canvas" aria-label="香港美食地圖"></div>
+
+        <!-- Floating Location & Nearby Bar -->
+        <div class="map-top-controls">
+          <button type="button" class="map-loc-pill" id="btn-map-location" title="切換啟德預設或使用定位">
+            <span class="loc-dot"></span>
+            <span id="map-loc-label">啟德附近</span>
+          </button>
+
+          <div class="map-right-btns">
+            <button type="button" class="map-nearby-toggle is-active" id="btn-toggle-nearby" title="顯示 / 隱藏附近推介餐廳">
+              <span>✨ 附近好店</span>
+            </button>
+            <button type="button" class="map-recenter-btn" id="btn-map-recenter" title="回到啟德中心" aria-label="重設地圖視角">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Floating Map Pin Preview Card (appears when a pin is tapped) -->
+        <div class="map-pin-preview" id="map-pin-preview" hidden></div>
+
+        <!-- Floating Category Pills right above the bottom sheet -->
+        <div class="map-floating-pills" id="map-category-pills" role="group" aria-label="地圖分類篩選"></div>
+      </section>
+
+      <!-- VIEW 2: "食咩好？" BIG POSTER-STYLE SWIPE DECK -->
+      <section class="stage-pane" id="pane-decide" data-pane="decide" hidden>
+        <div class="decide-ambient" id="decide-ambient" aria-hidden="true"></div>
+
+        <div class="decide-top-bar">
+          <div class="decide-pool-pills" id="decide-pool-pills" role="group" aria-label="篩選附近範圍">
+            <button type="button" class="pool-pill is-active" data-decide-pool="kaitak">📍 啟德附近</button>
+            <button type="button" class="pool-pill" data-decide-pool="gps">🧭 定位附近</button>
+            <button type="button" class="pool-pill" data-decide-pool="wishlist">🔖 想去清單</button>
+            <button type="button" class="pool-pill" data-decide-pool="all">🌐 全港推介</button>
+          </div>
+          <span class="decide-counter" id="decide-counter">1 / 9</span>
+        </div>
+
+        <div class="swipe-stage-wrap">
+          <div class="swipe-deck" id="swipe-deck" aria-label="左右滑動揀餐廳"></div>
+        </div>
+
+        <!-- Accessible Tactile Controls below Big Poster (Undo / Pass / Save Later / Eat This!) -->
+        <div class="swipe-controls" id="swipe-controls">
+          <button type="button" class="swipe-btn is-undo" id="btn-swipe-undo" title="復原上一張" aria-label="復原上一張" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            <span>復原</span>
+          </button>
+          <button type="button" class="swipe-btn is-pass" id="btn-swipe-pass" title="向左滑：略過" aria-label="略過">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <span>略過</span>
+          </button>
+          <button type="button" class="swipe-btn is-later" id="btn-swipe-later" title="收藏至想去清單，遲啲食" aria-label="遲啲食">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            <span>遲啲食</span>
+          </button>
+          <button type="button" class="swipe-btn is-want" id="btn-swipe-want" title="向右滑：就食呢間！" aria-label="就食呢間">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+            <span>食呢間</span>
+          </button>
+        </div>
+
+        <!-- Decision Celebration Card Overlay (when swiping right!) -->
+        <div class="decide-match-overlay" id="decide-match-overlay" hidden></div>
+      </section>
+
+      <!-- VIEW 3: COLLECTIBLE RESTAURANT 圖鑒 CARDS -->
+      <section class="stage-pane" id="pane-dex" data-pane="dex" hidden>
+        <div class="stage-filter-strip" id="dex-cuisine-strip" role="group" aria-label="菜系篩選"></div>
+        <div class="dex-scroll" id="dex-scroll">
+          <div class="dex-summary-line" id="dex-summary-line"></div>
+          <div class="dex-card-grid" id="dex-card-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Dimmer behind expanded bottom sheet -->
+    <div class="sheet-dimmer" id="sheet-dimmer" aria-hidden="true"></div>
+
+    <!-- DRAGGABLE BOTTOM SHEET (Bottom Search + Bistro Receipt Eat Profile) -->
+    <aside class="bottom-sheet" id="bottom-sheet" data-state="peek" aria-label="搜尋與個人美食檔案">
+      <div class="sheet-grab-zone" id="sheet-grab-zone" title="向上拖曳展開美食收據與搜尋">
+        <div class="sheet-grabber"></div>
+      </div>
+
+      <div class="sheet-top-bar" id="sheet-top-bar">
+        <div class="search-row">
+          <div class="bistro-search-field">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input
+              type="search"
+              id="bottom-search-input"
+              placeholder="搜尋或加入食過嘅餐廳"
+              autocomplete="off"
+              aria-label="搜尋或加入食過嘅餐廳"
+            />
+            <button type="button" class="search-inline-btn" id="bottom-search-clear" hidden aria-label="清除輸入">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <button type="button" class="search-inline-btn" id="btn-quick-camera" title="新增餐廳 / 上傳食物相" aria-label="新增餐廳">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                <circle cx="12" cy="13" r="3"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Profile button (idle) OR Cancel Search button (when searching) -->
+          <button type="button" class="circle-action-btn" id="btn-sheet-right" title="設定與食家檔案" aria-label="設定與食家檔案">
+            <svg class="ico-user" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4.5 19.5c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6"/>
+            </svg>
+            <svg class="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" hidden>
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Profile Filter Row (normal mode) -->
+        <div class="sheet-filter-row" id="sheet-filter-row" role="group" aria-label="食家紀錄篩選"></div>
+
+        <!-- Search Sort Tabs (search mode, inspired by Screenshot 3) -->
+        <div class="search-sort-row" id="search-sort-row" hidden>
+          <button type="button" class="sort-tab is-active" data-search-sort="popular">熱門 ↓</button>
+          <button type="button" class="sort-tab" data-search-sort="date">日期</button>
+          <button type="button" class="sort-tab" data-search-sort="rating">評分</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Sheet Body -->
+      <div class="sheet-scroll" id="sheet-scroll">
+        <!-- Search Results View (shown while searching) -->
+        <section id="search-results-section" hidden></section>
+
+        <!-- Eat Profile View (shown when not searching) -->
+        <div id="eat-profile-sections">
+          <!-- 1. 🧾 Bistro Thermal Receipt ("食家結帳單 / EAT RECEIPT") -->
+          <section id="receipt-section"></section>
+
+          <!-- 2. 🍽️ Regular Haunts & Must-Order Dishes -->
+          <section id="haunts-section"></section>
+
+          <!-- 3. 📍 District Stamp Passport Strip -->
+          <section id="passport-strip-section"></section>
+
+          <!-- 4. 🗓️ Past Eating Log ("過往覓食紀錄") -->
+          <section id="history-section"></section>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ================= SLIDE-UP MODALS ================= -->
+
+  <!-- MODAL 1: 1-SCREEN QUICK CHECK-IN ("食咗打卡" — Screenshot 2 UX) -->
+  <div class="ios-modal-backdrop" id="modal-checkin" hidden role="dialog" aria-modal="true" aria-labelledby="checkin-title">
+    <div class="ios-sheet">
+      <div class="ios-sheet-grabber"></div>
+      <div class="checkin-topbar">
+        <button type="button" class="ios-round-btn" data-close-modal="modal-checkin" aria-label="取消">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 class="checkin-topbar-title" id="checkin-title">加入「美食圖鑒」</h2>
+        <button type="submit" form="checkin-form" class="ios-round-btn is-confirm" aria-label="確認打卡">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+      </div>
+
+      <form id="checkin-form" class="ios-sheet-scroll checkin-body">
+        <input type="hidden" id="checkin-target-id" />
+        <input type="hidden" id="checkin-dir-id" />
+
+        <div class="checkin-restaurant-head" id="checkin-restaurant-head"></div>
+
+        <!-- Grouped Row: Rating -->
+        <div class="grouped-card">
+          <div class="grouped-row-head">
+            <span class="gr-label"><span class="gr-ico is-amber">★</span> 評分</span>
+            <span class="gr-value" id="checkin-rating-text">4.5 / 5</span>
+          </div>
+          <div class="star-picker" id="checkin-star-picker"></div>
+          <input type="hidden" id="checkin-rating" value="4.5" />
+        </div>
+
+        <!-- Grouped Row: Date & Meal Slot -->
+        <div class="grouped-card">
+          <div class="grouped-row">
+            <span class="gr-label"><span class="gr-ico is-blue">📅</span> 日期</span>
+            <input type="date" id="checkin-date" class="pill-date-input" required />
+          </div>
+          <div class="grouped-divider"></div>
+          <div class="grouped-row-col">
+            <span class="gr-label"><span class="gr-ico is-amber">🕒</span> 用餐時段</span>
+            <div class="meal-slot-pills" id="checkin-meal-pills"></div>
+            <input type="hidden" id="checkin-meal" value="dinner" />
+          </div>
+        </div>
+
+        <!-- Grouped Row: Verdict & Companions -->
+        <div class="grouped-card">
+          <div class="grouped-row-col">
+            <span class="gr-label"><span class="gr-ico is-terra">💮</span> 食後評語</span>
+            <div class="verdict-picker" id="checkin-verdict-picker">
+              <button type="button" class="verdict-btn is-active" data-verdict="must-return">👑 必回訪</button>
+              <button type="button" class="verdict-btn" data-verdict="recommended">👍 好食推薦</button>
+              <button type="button" class="verdict-btn" data-verdict="okay">👌 試過就好</button>
+              <button type="button" class="verdict-btn" data-verdict="skip">💀 中伏警戒</button>
+            </div>
+            <input type="hidden" id="checkin-verdict" value="must-return" />
+          </div>
+          <div class="grouped-divider"></div>
+          <div class="grouped-row">
+            <span class="gr-label"><span class="gr-ico is-sage">👥</span> 同行</span>
+            <input type="text" id="checkin-companions" class="inline-clean-input" placeholder="一個人 / 朋友 / 屋企人" />
+          </div>
+        </div>
+
+        <!-- Grouped Row: Notes -->
+        <div class="grouped-card">
+          <div class="grouped-row-col">
+            <span class="gr-label"><span class="gr-ico is-amber">📝</span> 備註 / 食咗咩</span>
+            <textarea id="checkin-notes" class="clean-textarea" rows="3" placeholder="喺度輸入食評或必點菜式..."></textarea>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: SETTINGS SHEET -->
+  <div class="ios-modal-backdrop" id="modal-settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="ios-sheet ios-sheet-tall">
+      <div class="ios-sheet-grabber"></div>
+      <button type="button" class="ios-close-btn" data-close-modal="modal-settings" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="ios-sheet-scroll">
+        <h2 class="ios-large-title" id="settings-title">設定</h2>
+
+        <div class="settings-profile-card" id="settings-profile-summary"></div>
+
+        <div class="settings-group-label">食家檔案與圖鑒</div>
+        <div class="settings-list">
+          <button type="button" class="settings-row" data-action="edit-profile">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4.5 19.5c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6"/></svg></span>
+            <span class="settings-row-text">我的個人資料</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row" data-action="open-passport">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            <span class="settings-row-text">地區踩點護照 &amp; 美食成就</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row" data-action="open-share">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>
+            <span class="settings-row-text">匯出食家名片 PNG</span>
+            <span class="settings-chevron">›</span>
+          </button>
+        </div>
+
+        <div class="settings-group-label">管理</div>
+        <div class="settings-list">
+          <button type="button" class="settings-row" data-action="open-add">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span>
+            <span class="settings-row-text">自訂新增餐廳</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row" data-action="export-json">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            <span class="settings-row-text">匯出帳戶數據 (JSON 備份)</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row" data-action="import-json">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span>
+            <span class="settings-row-text">匯入備份數據</span>
+            <span class="settings-chevron">›</span>
+          </button>
+        </div>
+
+        <div class="settings-group-label">更多</div>
+        <div class="settings-list">
+          <button type="button" class="settings-row" data-action="reset-demo">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span>
+            <span class="settings-row-text">載入香港示範圖鑒資料</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row is-danger" data-action="clear-all">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></span>
+            <span class="settings-row-text">清空全部餐廳（由零開始）</span>
+            <span class="settings-chevron">›</span>
+          </button>
+          <button type="button" class="settings-row" data-action="about-app">
+            <span class="settings-row-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
+            <span class="settings-row-text">關於 EatDex 美食圖鑒</span>
+            <span class="settings-chevron">›</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: RESTAURANT DETAIL SHEET -->
+  <div class="ios-modal-backdrop" id="modal-detail" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="ios-sheet ios-sheet-tall" id="detail-content"></div>
+  </div>
+
+  <!-- MODAL 4: CUSTOM ADD / FULL EDIT RESTAURANT SHEET -->
+  <div class="ios-modal-backdrop" id="modal-entry" hidden role="dialog" aria-modal="true" aria-labelledby="modal-entry-title">
+    <div class="ios-sheet ios-sheet-tall">
+      <div class="ios-sheet-grabber"></div>
+      <button type="button" class="ios-close-btn" data-close-modal="modal-entry" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+
+      <div class="ios-sheet-scroll">
+        <span class="sheet-kicker" id="modal-entry-kicker">NEW ENTRY</span>
+        <h2 class="ios-large-title" id="modal-entry-title">自訂新增餐廳</h2>
+
+        <form id="entry-form" class="ios-form">
+          <input type="hidden" id="entry-id" />
+
+          <div class="segmented-switch">
+            <label class="seg-opt">
+              <input type="radio" name="entryStatus" value="eaten" checked />
+              <span>已食咗 ✓ 解鎖</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" name="entryStatus" value="wishlist" />
+              <span>想去清單 🔖</span>
+            </label>
+          </div>
+
+          <div class="field-group">
+            <label for="entry-name">餐廳名稱 <span class="req">*</span></label>
+            <input type="text" id="entry-name" required placeholder="例如：華嫂冰室、澳洲牛奶公司" />
+          </div>
+
+          <div class="field-group">
+            <label for="entry-en-name">英文 / 別名 <span class="opt">選填</span></label>
+            <input type="text" id="entry-en-name" placeholder="例如：Wah So Cafe" />
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="entry-cuisine">菜系</label>
+              <select id="entry-cuisine"></select>
+            </div>
+            <div class="field-group">
+              <label for="entry-district">地區（自動定位於地圖）</label>
+              <select id="entry-district"></select>
+            </div>
+          </div>
+
+          <div class="field-group" id="custom-district-wrap" hidden>
+            <label for="entry-custom-district">自訂地區名稱</label>
+            <input type="text" id="entry-custom-district" placeholder="例如：東京新宿、台北大安、荃灣" />
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="entry-price">人均消費</label>
+              <select id="entry-price">
+                <option value="$">$ · HK$50 以下</option>
+                <option value="$$" selected>$$ · HK$51–150</option>
+                <option value="$$$">$$$ · HK$151–350</option>
+                <option value="$$$$">$$$$ · HK$350 以上</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="entry-date">食過日期</label>
+              <input type="date" id="entry-date" />
+            </div>
+          </div>
+
+          <div id="eaten-fields" class="eaten-panel">
+            <div class="field-group">
+              <label>評分 <span id="rating-display" class="gold-text">4.5 / 5.0</span></label>
+              <div class="star-picker" id="star-picker"></div>
+              <input type="hidden" id="entry-rating" value="4.5" />
+            </div>
+
+            <div class="field-group">
+              <label>食後評語</label>
+              <div class="verdict-picker" id="verdict-picker">
+                <button type="button" class="verdict-btn is-active" data-verdict="must-return">👑 必回訪</button>
+                <button type="button" class="verdict-btn" data-verdict="recommended">👍 好食推薦</button>
+                <button type="button" class="verdict-btn" data-verdict="okay">👌 試過就好</button>
+                <button type="button" class="verdict-btn" data-verdict="skip">💀 中伏警戒</button>
+              </div>
+              <input type="hidden" id="entry-verdict" value="must-return" />
+            </div>
+
+            <div class="field-group">
+              <label for="entry-companions">同邊個食 <span class="opt">選填</span></label>
+              <input type="text" id="entry-companions" placeholder="例如：一個人、阿明、屋企人" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="entry-address">地址 / 地標 <span class="opt">選填</span></label>
+            <input type="text" id="entry-address" placeholder="例如：佐敦白加士街 47 號地下" />
+          </div>
+
+          <div class="field-group">
+            <label for="entry-dishes">必點菜式 <span class="opt">逗號分隔</span></label>
+            <input type="text" id="entry-dishes" placeholder="例如：炒蛋多士, 蛋白燉鮮奶, 凍奶茶" />
+          </div>
+
+          <div class="field-group">
+            <label for="entry-notes">食評筆記</label>
+            <textarea id="entry-notes" rows="3" placeholder="寫低味道、環境、排隊時間..."></textarea>
+          </div>
+
+          <div class="field-group">
+            <label>食物相片 <span class="opt">選填 · 自動壓縮</span></label>
+            <input type="file" id="entry-photo-file" accept="image/*" hidden />
+            <div class="photo-preview" id="photo-preview" hidden>
+              <img id="photo-preview-img" alt="食物預覽" />
+              <button type="button" class="photo-remove-btn" id="photo-remove" aria-label="移除相片">✕</button>
+            </div>
+            <button type="button" class="photo-dropzone" id="photo-trigger">
+              <span>📷 點擊上傳食物相片</span>
+            </button>
+          </div>
+
+          <div class="ios-form-footer">
+            <button type="submit" class="ios-btn-primary">蓋印儲存圖鑒</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: EDIT PROFILE SHEET -->
+  <div class="ios-modal-backdrop" id="modal-profile" hidden role="dialog" aria-modal="true" aria-labelledby="modal-profile-title">
+    <div class="ios-sheet">
+      <div class="ios-sheet-grabber"></div>
+      <button type="button" class="ios-close-btn" data-close-modal="modal-profile" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="ios-sheet-scroll">
+        <span class="sheet-kicker">EAT PROFILE</span>
+        <h2 class="ios-large-title" id="modal-profile-title">我的個人資料</h2>
+        <form id="profile-form" class="ios-form">
+          <div class="field-group">
+            <label>頭像圖示</label>
+            <div class="avatar-picker" id="avatar-picker"></div>
+            <input type="hidden" id="profile-avatar" />
+          </div>
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="profile-name">食家暱稱</label>
+              <input type="text" id="profile-name" required maxlength="24" />
+            </div>
+            <div class="field-group">
+              <label for="profile-handle">Handle</label>
+              <input type="text" id="profile-handle" maxlength="24" />
+            </div>
+          </div>
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="profile-city">主場城市</label>
+              <input type="text" id="profile-city" maxlength="24" />
+            </div>
+            <div class="field-group">
+              <label for="profile-fav">最愛菜系</label>
+              <select id="profile-fav"></select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="profile-bio">食家宣言</label>
+            <textarea id="profile-bio" rows="2" maxlength="120"></textarea>
+          </div>
+          <div class="ios-form-footer">
+            <button type="submit" class="ios-btn-primary">儲存個人資料</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: PASSPORT & ACHIEVEMENTS -->
+  <div class="ios-modal-backdrop" id="modal-passport" hidden role="dialog" aria-modal="true" aria-labelledby="passport-title">
+    <div class="ios-sheet ios-sheet-tall">
+      <div class="ios-sheet-grabber"></div>
+      <button type="button" class="ios-close-btn" data-close-modal="modal-passport" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="ios-sheet-scroll" id="passport-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: SHARE EAT PROFILE CARD -->
+  <div class="ios-modal-backdrop" id="modal-share" hidden role="dialog" aria-modal="true" aria-labelledby="modal-share-title">
+    <div class="ios-sheet">
+      <div class="ios-sheet-grabber"></div>
+      <button type="button" class="ios-close-btn" data-close-modal="modal-share" aria-label="關閉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="ios-sheet-scroll">
+        <span class="sheet-kicker">SHARE CARD</span>
+        <h2 class="ios-large-title" id="modal-share-title">食家名片</h2>
+        <div class="share-theme-row" id="share-themes">
+          <button type="button" class="filter-chip is-active" data-theme="izakaya">🏮 深夜食堂</button>
+          <button type="button" class="filter-chip" data-theme="paper">📜 紙本圖鑒</button>
+          <button type="button" class="filter-chip" data-theme="matcha">🍵 抹茶手帳</button>
+        </div>
+        <div class="share-canvas-wrap">
+          <canvas id="share-canvas" width="900" height="540"></canvas>
+        </div>
+        <div class="ios-form-footer">
+          <button type="button" class="ios-btn-primary" id="btn-download-card">⬇ 下載食家名片 PNG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="json-import-input" accept="application/json" hidden />
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- Leaflet JS (gracefully optional; built-in HK map fallback activates automatically if unavailable) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
