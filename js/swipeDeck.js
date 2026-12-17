@@ -20,9 +20,12 @@ export class SwipeDeckController {
     passBtn,
     laterBtn,
     wantBtn,
-    onWant,
+    onInterested,
+    onDecideTap,
     onSaveLater,
     onPass,
+    onUndo,
+    onDeckEmpty,
   }) {
     this.deckEl = deckEl;
     this.ambientEl = ambientEl;
@@ -31,13 +34,16 @@ export class SwipeDeckController {
     this.passBtn = passBtn;
     this.laterBtn = laterBtn;
     this.wantBtn = wantBtn;
-    this.onWant = onWant || (() => {});
+    this.onInterested = onInterested || (() => {});
+    this.onDecideTap = onDecideTap || (() => {});
     this.onSaveLater = onSaveLater || (() => {});
     this.onPass = onPass || (() => {});
+    this.onUndo = onUndo || (() => {});
+    this.onDeckEmpty = onDeckEmpty || (() => {});
 
     this.items = [];
     this.currentIndex = 0;
-    this.history = []; // stack of { index, action }
+    this.history = [];
     this.anchorLocation = { name: '啟德 Kai Tak', lat: 22.3304, lng: 114.1995 };
     this.animating = false;
 
@@ -115,7 +121,7 @@ export class SwipeDeckController {
         ${media}
         <div class="swipe-poster-scrim"></div>
 
-        <div class="swipe-stamp is-want">就係佢！</div>
+        <div class="swipe-stamp is-want">有興趣 ♥</div>
         <div class="swipe-stamp is-pass">略過 PASS</div>
 
         <div class="swipe-card-top">
@@ -133,7 +139,7 @@ export class SwipeDeckController {
               : ''
           }
           <div class="swipe-card-foot">
-            <span style="font-size:11px;color:rgba(248,242,234,0.62);">← 左滑略過 · 右滑食呢間 →</span>
+            <span style="font-size:11px;color:rgba(248,242,234,0.68);">點擊決定 · 左滑略過 · 右滑放入心水</span>
             <a class="gmaps-link-btn" href="${escapeHTML(gmapsUrl)}" target="_blank" rel="noopener noreferrer" data-stop-swipe="1">
               <span>Google Map ↗</span>
             </a>
@@ -272,6 +278,14 @@ export class SwipeDeckController {
       pointerId = null;
       card.classList.remove('is-dragging');
 
+      const totalMove = Math.hypot(e.clientX - startX, e.clientY - startY);
+      // Clean tap on card (not a drag) -> user has decided on this restaurant!
+      if (!lockedHorizontal && totalMove < 10) {
+        const cur = this.getCurrentItem();
+        if (cur) this.onDecideTap(cur);
+        return;
+      }
+
       const passedRight = dx > 95 || (dx > 45 && vx > 0.45);
       const passedLeft = dx < -95 || (dx < -45 && vx < -0.45);
 
@@ -316,16 +330,20 @@ export class SwipeDeckController {
     }
 
     setTimeout(() => {
-      const action = customAction || (direction === 'right' ? 'want' : 'pass');
+      const action = customAction || (direction === 'right' ? 'interested' : 'pass');
       this.history.push({ index: this.currentIndex, action, item });
       this.currentIndex += 1;
       this.animating = false;
       this.render();
 
-      if (action === 'want') this.onWant(item);
+      if (action === 'interested') this.onInterested(item);
       else if (action === 'later') this.onSaveLater(item);
       else this.onPass(item);
-    }, 240);
+
+      if (this.currentIndex >= this.items.length) {
+        this.onDeckEmpty();
+      }
+    }, 220);
   }
 
   triggerSwipe(direction) {
@@ -343,6 +361,7 @@ export class SwipeDeckController {
     const prev = this.history.pop();
     this.currentIndex = prev.index;
     this.render();
+    this.onUndo(prev);
     return prev.item;
   }
 

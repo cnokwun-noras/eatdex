@@ -260,6 +260,50 @@ export function renderMatchOverlay(container, item, anchorLocation) {
   `;
 }
 
+/* ---------------- 3C. "食咩好？" Shortlist Picker Overlay ---------------- */
+
+export function renderShortlistOverlay(container, items, anchorLocation) {
+  if (!items || !items.length) {
+    container.hidden = true;
+    container.innerHTML = '';
+    return;
+  }
+
+  const rowsHTML = items
+    .map((item, idx) => {
+      const c = getCuisineMeta(item.cuisine);
+      const km = anchorLocation ? distanceKm(anchorLocation.lat, anchorLocation.lng, item.lat, item.lng) : 999;
+      const distStr = formatDistanceLabel(km);
+      const thumb = item.photo
+        ? `<img src="${escapeHTML(item.photo)}" alt="${escapeHTML(item.name)}" />`
+        : `<span>${c.emoji}</span>`;
+      return `
+        <div class="shortlist-item" data-action="pick-shortlist" data-shortlist-idx="${idx}">
+          <div class="shortlist-thumb">${thumb}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(item.name)}</div>
+            <div style="font-size:11.5px;color:var(--text-soft);">${c.emoji} ${escapeHTML(item.district || '')}${distStr ? ` · ${escapeHTML(distStr)}` : ''}</div>
+          </div>
+          <span style="font-size:12px;font-weight:700;color:var(--amber);">揀呢間 ›</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.hidden = false;
+  container.innerHTML = `
+    <div class="match-box">
+      <span class="match-kicker">♥ 今次心水候選 (${items.length})</span>
+      <h3 class="match-title" style="font-size:21px;">邊間最想食？</h3>
+      <div class="shortlist-list">${rowsHTML}</div>
+      <div class="match-actions">
+        ${items.length > 1 ? `<button type="button" class="ios-btn-primary" data-action="random-shortlist">🎲 幫我隨機抽一間！</button>` : ''}
+        <button type="button" class="ios-btn-secondary" data-action="close-match">繼續滑卡睇更多</button>
+      </div>
+    </div>
+  `;
+}
+
 /* ---------------- 4. Bottom Sheet Filter Row ---------------- */
 
 export function renderFilterRow(container, restaurants, scope) {

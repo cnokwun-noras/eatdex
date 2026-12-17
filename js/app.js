@@ -36,6 +36,7 @@ import {
   renderRegularHaunts,
   renderSearchResults,
   renderSettingsSummary,
+  renderShortlistOverlay,
 } from './render.js';
 import { renderShareCard } from './shareCard.js';
 import { BottomSheetController } from './sheet.js';
@@ -52,6 +53,7 @@ const state = {
   showNearbyOnMap: true,
   anchorLocation: { ...DEFAULT_LOCATION },
   decidePool: 'kaitak', // 'kaitak' | 'gps' | 'wishlist' | 'all'
+  shortlist: [], // items user swiped right ("有興趣") on during this session
   selectedPin: null,
   sheetFilters: {
     search: '',
@@ -84,6 +86,8 @@ const els = {
   // "食咩好？" Swipe Deck
   decideAmbient: document.getElementById('decide-ambient'),
   decidePoolPills: document.getElementById('decide-pool-pills'),
+  btnOpenShortlist: document.getElementById('btn-open-shortlist'),
+  shortlistCount: document.getElementById('shortlist-count'),
   decideCounter: document.getElementById('decide-counter'),
   swipeDeck: document.getElementById('swipe-deck'),
   btnSwipeUndo: document.getElementById('btn-swipe-undo'),
@@ -333,8 +337,24 @@ function setStageMode(mode) {
   }
 }
 
+function updateShortlistUI() {
+  const count = state.shortlist.length;
+  els.shortlistCount.textContent = String(count);
+  els.btnOpenShortlist.hidden = count === 0;
+  // Re-trigger subtle pop animation on add
+  if (count > 0) {
+    els.btnOpenShortlist.style.animation = 'none';
+    void els.btnOpenShortlist.offsetWidth;
+    els.btnOpenShortlist.style.animation = '';
+  }
+}
+
 function refreshDecideDeck(reset = true) {
   if (!swipeCtrl) return;
+  if (reset) {
+    state.shortlist = [];
+    updateShortlistUI();
+  }
   swipeCtrl.setAnchor(state.anchorLocation);
   swipeCtrl.setItems(getDecideDeckItems(), reset);
 }
@@ -858,6 +878,13 @@ function bindEvents() {
     mapCtrl.focusAnchor();
   });
 
+  // Open Shortlist Picker Pill
+  els.btnOpenShortlist.addEventListener('click', () => {
+    if (state.shortlist.length) {
+      renderShortlistOverlay(els.decideMatchOverlay, state.shortlist, state.anchorLocation);
+    }
+  });
+
   // "食咩好？" Pool Pills
   els.decidePoolPills.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-decide-pool]');
@@ -977,6 +1004,14 @@ function bindEvents() {
       } else if (action === 'match-checkin-dir') {
         els.decideMatchOverlay.hidden = true;
         openQuickCheckin({ dirId });
+      } else if (action === 'pick-shortlist') {
+        const chosen = state.shortlist[Number(actionEl.dataset.shortlistIdx)];
+        if (chosen) renderMatchOverlay(els.decideMatchOverlay, chosen, state.anchorLocation);
+      } else if (action === 'random-shortlist') {
+        if (state.shortlist.length) {
+          const pick = state.shortlist[Math.floor(Math.random() * state.shortlist.length)];
+          renderMatchOverlay(els.decideMatchOverlay, pick, state.anchorLocation);
+        }
       } else if (action === 'close-match') {
         els.decideMatchOverlay.hidden = true;
       } else if (action === 'bookmark-dir') {
@@ -1200,7 +1235,17 @@ swipeCtrl = new SwipeDeckController({
   passBtn: els.btnSwipePass,
   laterBtn: els.btnSwipeLater,
   wantBtn: els.btnSwipeWant,
-  onWant: (item) => {
+  onInterested: (item) => {
+    // Swipe right -> add to session shortlist without stopping the swiping journey!
+    const key = item.id || item.dirId;
+    if (!state.shortlist.some((x) => (x.id || x.dirId) === key)) {
+      state.shortlist.push(item);
+    }
+    updateShortlistUI();
+    showToast(`已放入心水 (${state.shortlist.length})：${item.name}`, '♥');
+  },
+  onDecideTap: (item) => {
+    // Tapping the poster card -> user decided on this spot!
     renderMatchOverlay(els.decideMatchOverlay, item, state.anchorLocation);
   },
   onSaveLater: (item) => {
@@ -1212,8 +1257,18 @@ swipeCtrl = new SwipeDeckController({
       showToast(`「${item.name}」已經喺想去清單`, '🔖');
     }
   },
-  onPass: () => {
-    // Honest UX: passing never logs or sends fake signals!
+  onPass: () => {},
+  onUndo: (prev) => {
+    if (prev.action === 'interested' && prev.item) {
+      const key = prev.item.id || prev.item.dirId;
+      state.shortlist = state.shortlist.filter((x) => (x.id || x.dirId) !== key);
+      updateShortlistUI();
+    }
+  },
+  onDeckEmpty: () => {
+    if (state.shortlist.length > 0) {
+      renderShortlistOverlay(els.decideMatchOverlay, state.shortlist, state.anchorLocation);
+    }
   },
 });
 
