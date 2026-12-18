@@ -1,0 +1,19 @@
+{
+  "name": "食咗未？ EatDex · 個人美食圖鑒",
+  "short_name": "EatDex 食咗未",
+  "description": "個人美食地圖圖鑒與「食咩好？」抽卡小幫手",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120f0d",
+  "theme_color": "#120f0d",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
